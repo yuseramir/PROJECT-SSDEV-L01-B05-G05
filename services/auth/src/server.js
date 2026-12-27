@@ -1,6 +1,7 @@
 require('dotenv').config();
 const express = require('express');
 const helmet = require('helmet');
+const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
 const session = require('express-session');
 const PgStore = require('connect-pg-simple')(session);
 const argon2 = require('argon2');
@@ -70,13 +71,34 @@ app.post('/auth/register', wrap(async (req, res) => {
   res.status(202).json({ message: 'Registration received. Try logging in.' });
 }));
 
-app.post('/auth/login', wrap(async (req, res, next) => {
+// Brute-force protection: only failed requests count, for 15 minutes
+const limiter = (limit, keyGenerator) => rateLimit({
+  windowMs: 15 * 60 * 1000,
+  limit,
+  keyGenerator,
+  skipSuccessfulRequests: true,
+  standardHeaders: 'draft-7',
+  legacyHeaders: false,
+  handler: (req, res) => {
+    console.warn(new Date().toISOString(), 'LOGIN_BLOCKED', req.ip);
+    res.status(429).json({ error: 'Too many attempts. Try again later.' });
+  },
+});
+// 50 failures per IP (many accounts), 5 per IP and email (one account)
+const ipLimit = limiter(50, (req) => ipKeyGenerator(req.ip));
+const accountLimit = limiter(5, (req) =>
+  `${ipKeyGenerator(req.ip)}|${String(req.body?.email).trim().toLowerCase()}`);
+
+app.post('/auth/login', ipLimit, accountLimit, wrap(async (req, res, next) => {
   const input = loginSchema.safeParse(req.body);
   if (!input.success) return res.status(400).json({ error: 'Invalid input' });
 
   const user = await prisma.user.findUnique({ where: { email: input.data.email } });
   const ok = await argon2.verify(user ? user.passwordHash : await dummyHash, input.data.password);
-  if (!user || !ok) return res.status(401).json({ error: 'Invalid email or password' });
+  if (!user || !ok) {
+    console.warn(new Date().toISOString(), 'LOGIN_FAILED', req.ip);
+    return res.status(401).json({ error: 'Invalid email or password' });
+  }
 
   // New session ID on login prevents session fixation
   req.session.regenerate((err) => {
