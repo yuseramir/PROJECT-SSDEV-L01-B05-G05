@@ -141,6 +141,31 @@ app.get('/auth/me', requireAuth, (req, res) => {
   res.json({ ...req.user, csrfToken: req.session.csrfToken });
 });
 
+const requireRole = (...roles) => (req, res, next) => {
+  if (!roles.includes(req.user.role)) {
+    console.warn(new Date().toISOString(), 'ACCESS_DENIED', req.user.id, req.path);
+    return res.status(403).json({ error: 'Forbidden' });
+  }
+  next();
+};
+
+// Only an admin can create doctor accounts
+app.post('/auth/doctors', requireAuth, requireRole('ADMIN'), requireCsrf, wrap(async (req, res) => {
+  const input = registerSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Invalid input' });
+  try {
+    const doctor = await prisma.user.create({
+      data: { email: input.data.email, passwordHash: await argon2.hash(input.data.password), role: 'DOCTOR' },
+      select: { id: true, email: true, role: true },
+    });
+    console.warn(new Date().toISOString(), 'DOCTOR_CREATED', doctor.id, 'by', req.user.id);
+    res.status(201).json(doctor);
+  } catch (err) {
+    if (err.code !== 'P2002') throw err;
+    res.status(409).json({ error: 'Email already exists' });
+  }
+}));
+
 app.post('/auth/logout', requireAuth, requireCsrf, (req, res, next) => {
   req.session.destroy((err) => {
     if (err) return next(err);

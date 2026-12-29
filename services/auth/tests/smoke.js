@@ -27,6 +27,7 @@ async function check(name, expected, path, { body, cookie, method, token } = {})
   const cookie = await check('login', 200, '/auth/login', { body: user });
   await check('me with session', 200, '/auth/me', { cookie });
   const me = await (await fetch(`${BASE}/auth/me`, { headers: { Cookie: cookie } })).json();
+  await check('patient cannot create doctor', 403, '/auth/doctors', { cookie, token: me.csrfToken, body: { ...user, email: `d${user.email}` } });
   await check('logout without CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST' });
   await check('logout with wrong CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST', token: 'wrong' });
   await check('logout with CSRF token', 200, '/auth/logout', { cookie, method: 'POST', token: me.csrfToken });

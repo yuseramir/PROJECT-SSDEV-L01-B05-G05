@@ -9,11 +9,14 @@ Needs Node.js 20+ and PostgreSQL.
 4. `npm start`
 5. In a second terminal: `npm test`
 
+Create the first admin: `npm run create-admin -- admin@example.com`
+
 ## API
 | Method | Path | Body | Success |
 |---|---|---|---|
 | POST | /auth/register | email, password | 202 |
 | POST | /auth/login | email, password | 200 + `sid` cookie |
+| POST | /auth/doctors | email, password (admin only + `X-CSRF-Token`) | 201 |
 | GET | /auth/me | (cookie) | 200: id, email, role |
 | POST | /auth/logout | (cookie + `X-CSRF-Token`) | 200 |
 
