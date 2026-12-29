@@ -28,6 +28,8 @@ async function check(name, expected, path, { body, cookie, method, token } = {})
   await check('me with session', 200, '/auth/me', { cookie });
   const me = await (await fetch(`${BASE}/auth/me`, { headers: { Cookie: cookie } })).json();
   await check('patient cannot create doctor', 403, '/auth/doctors', { cookie, token: me.csrfToken, body: { ...user, email: `d${user.email}` } });
+  await check('reset request for unknown email gives same reply', 202, '/auth/forgot-password', { body: { email: 'nobody@example.com' } });
+  await check('fake reset token rejected', 400, '/auth/reset-password', { body: { token: 'a'.repeat(64), password: user.password } });
   await check('logout without CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST' });
   await check('logout with wrong CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST', token: 'wrong' });
   await check('logout with CSRF token', 200, '/auth/logout', { cookie, method: 'POST', token: me.csrfToken });

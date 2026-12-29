@@ -20,6 +20,8 @@ model User {
   passwordHash String
   role         Role     @default(PATIENT)
   createdAt    DateTime @default(now())
+  resetTokenHash String?   @unique
+  resetExpiresAt DateTime?
 }
 
 // Used by connect-pg-simple to store sessions

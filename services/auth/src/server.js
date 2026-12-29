@@ -44,6 +44,11 @@ const registerSchema = z.object({
     .regex(/[0-9]/, 'needs a number')
     .regex(/[^A-Za-z0-9]/, 'needs a symbol'),
 }).strict();                             // rejects extra fields such as "role"
+const forgotSchema = z.object({ email }).strict();
+const resetSchema = z.object({
+  token: z.string().regex(/^[a-f0-9]{64}$/),
+  password: registerSchema.shape.password,
+}).strict();
 const loginSchema = z.object({ email, password: z.string().min(1).max(128) }).strict();
 
 // Express 4 does not catch errors from async handlers by itself
@@ -164,6 +169,43 @@ app.post('/auth/doctors', requireAuth, requireRole('ADMIN'), requireCsrf, wrap(a
     if (err.code !== 'P2002') throw err;
     res.status(409).json({ error: 'Email already exists' });
   }
+}));
+
+// Only a hash of the reset token is stored, so a database leak does not expose usable tokens
+const sha256 = (value) => crypto.createHash('sha256').update(value).digest('hex');
+const resetRequestLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10 });
+const resetAttemptLimit = rateLimit({ windowMs: 15 * 60 * 1000, limit: 10, skipSuccessfulRequests: true });
+
+app.post('/auth/forgot-password', resetRequestLimit, wrap(async (req, res) => {
+  const input = forgotSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Invalid input' });
+  const token = crypto.randomBytes(32).toString('hex');
+  const { count } = await prisma.user.updateMany({
+    where: { email: input.data.email },
+    data: { resetTokenHash: sha256(token), resetExpiresAt: new Date(Date.now() + 15 * 60 * 1000) },
+  });
+  // No email server in this project: show the token in the server window during development only
+  if (count && process.env.NODE_ENV !== 'production') console.log('DEV ONLY reset token:', token);
+  // Same reply whether or not the account exists
+  res.status(202).json({ message: 'If the account exists, a reset token has been issued.' });
+}));
+
+app.post('/auth/reset-password', resetAttemptLimit, wrap(async (req, res) => {
+  const input = resetSchema.safeParse(req.body);
+  if (!input.success) return res.status(400).json({ error: 'Invalid token or weak password' });
+  const where = { resetTokenHash: sha256(input.data.token), resetExpiresAt: { gt: new Date() } };
+  const user = await prisma.user.findFirst({ where, select: { id: true } });
+  if (!user) return res.status(400).json({ error: 'Invalid or expired token' });
+  // Matching on the token again makes it single-use, even with simultaneous requests
+  const { count } = await prisma.user.updateMany({
+    where: { id: user.id, ...where },
+    data: { passwordHash: await argon2.hash(input.data.password), resetTokenHash: null, resetExpiresAt: null },
+  });
+  if (!count) return res.status(400).json({ error: 'Invalid or expired token' });
+  // Log out every existing session of this user
+  await prisma.$executeRaw`DELETE FROM session WHERE sess->>'userId' = ${user.id}`;
+  console.warn(new Date().toISOString(), 'PASSWORD_RESET', user.id);
+  res.json({ message: 'Password changed. Please log in.' });
 }));
 
 app.post('/auth/logout', requireAuth, requireCsrf, (req, res, next) => {
