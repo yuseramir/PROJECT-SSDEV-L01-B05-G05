@@ -11,6 +11,9 @@ Needs Node.js 20+ and PostgreSQL.
 
 Create the first admin: `npm run create-admin -- admin@example.com`
 
+## HTTPS (local, self-signed certificate)
+Create `certs/key.pem` and `certs/cert.pem` with OpenSSL, set `TLS_KEY_FILE`, `TLS_CERT_FILE` and `COOKIE_SECURE=true` in `.env`, then restart. Never commit `certs/`. To run tests, set `BASE=https://localhost:3001` and `NODE_EXTRA_CA_CERTS=certs/cert.pem`.
+
 ## API
 | Method | Path | Body | Success |
 |---|---|---|---|
@@ -32,4 +35,4 @@ CSRF: login and `/auth/me` return `csrfToken`. For POST, PUT, PATCH and DELETE, 
 The token lasts 15 minutes and works once. There is no email server, so it is printed in the server window unless `NODE_ENV=production`. A real deployment must email it.
 
 ## Not done yet
-Account lockout, password reset, HTTPS, security event logging.
+Account lockout, password reset, security event logging.

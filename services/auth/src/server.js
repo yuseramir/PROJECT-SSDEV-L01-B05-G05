@@ -1,5 +1,7 @@
 require('dotenv').config();
 const crypto = require('crypto');
+const fs = require('fs');
+const https = require('https');
 const express = require('express');
 const helmet = require('helmet');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -225,4 +227,10 @@ app.use((err, req, res, next) => {
   res.status(status).json({ error: status === 500 ? 'Server error' : 'Bad request' });
 });
 
-app.listen(PORT, () => console.log(`Auth service on port ${PORT}`));
+// HTTPS when a certificate is configured; plain HTTP only for local development
+const { TLS_KEY_FILE, TLS_CERT_FILE } = process.env;
+const useTls = Boolean(TLS_KEY_FILE && TLS_CERT_FILE);
+const server = useTls
+  ? https.createServer({ key: fs.readFileSync(TLS_KEY_FILE), cert: fs.readFileSync(TLS_CERT_FILE), minVersion: 'TLSv1.2' }, app)
+  : app;
+server.listen(PORT, () => console.log(`Auth service on ${useTls ? 'https' : 'http'} port ${PORT}`));
