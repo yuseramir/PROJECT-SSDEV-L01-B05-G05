@@ -15,11 +15,13 @@ Needs Node.js 20+ and PostgreSQL.
 | POST | /auth/register | email, password | 202 |
 | POST | /auth/login | email, password | 200 + `sid` cookie |
 | GET | /auth/me | (cookie) | 200: id, email, role |
-| POST | /auth/logout | (cookie) | 200 |
+| POST | /auth/logout | (cookie + `X-CSRF-Token`) | 200 |
 
 Password: 12-128 characters with upper case, lower case, number and symbol.
 
 Other services: forward the user's `sid` cookie to `GET /auth/me`; treat anything but 200 as not logged in.
 
+CSRF: login and `/auth/me` return `csrfToken`. For POST, PUT, PATCH and DELETE, send it in the `X-CSRF-Token` header. Other services must compare that header with the `csrfToken` from `/auth/me` and reply 403 if they differ.
+
 ## Not done yet
-CSRF token, login rate limit and lockout, password reset, HTTPS, security event logging.
+Account lockout, password reset, HTTPS, security event logging.

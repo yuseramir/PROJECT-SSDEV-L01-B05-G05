@@ -3,10 +3,10 @@ const BASE = process.env.BASE || 'http://localhost:3001';
 const user = { email: `test${Date.now()}@example.com`, password: 'Str0ng!Passw0rd' };
 let failed = 0;
 
-async function check(name, expected, path, { body, cookie, method } = {}) {
+async function check(name, expected, path, { body, cookie, method, token } = {}) {
   const res = await fetch(BASE + path, {
     method: method || (body ? 'POST' : 'GET'),
-    headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }) },
+    headers: { 'Content-Type': 'application/json', ...(cookie && { Cookie: cookie }), ...(token && { 'X-CSRF-Token': token }) },
     body: typeof body === 'string' ? body : body && JSON.stringify(body),
   });
   const pass = res.status === expected;
@@ -26,7 +26,10 @@ async function check(name, expected, path, { body, cookie, method } = {}) {
   await check('no session rejected', 401, '/auth/me');
   const cookie = await check('login', 200, '/auth/login', { body: user });
   await check('me with session', 200, '/auth/me', { cookie });
-  await check('logout', 200, '/auth/logout', { cookie, method: 'POST' });
+  const me = await (await fetch(`${BASE}/auth/me`, { headers: { Cookie: cookie } })).json();
+  await check('logout without CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST' });
+  await check('logout with wrong CSRF token blocked', 403, '/auth/logout', { cookie, method: 'POST', token: 'wrong' });
+  await check('logout with CSRF token', 200, '/auth/logout', { cookie, method: 'POST', token: me.csrfToken });
   await check('old cookie rejected after logout', 401, '/auth/me', { cookie });
   process.exit(failed ? 1 : 0);
 })();

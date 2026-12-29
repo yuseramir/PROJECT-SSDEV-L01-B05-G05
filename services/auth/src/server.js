@@ -1,4 +1,5 @@
 require('dotenv').config();
+const crypto = require('crypto');
 const express = require('express');
 const helmet = require('helmet');
 const { rateLimit, ipKeyGenerator } = require('express-rate-limit');
@@ -105,7 +106,8 @@ app.post('/auth/login', ipLimit, accountLimit, wrap(async (req, res, next) => {
     if (err) return next(err);
     req.session.userId = user.id;
     req.session.createdAt = Date.now();
-    res.json({ message: 'Logged in' });
+    req.session.csrfToken = crypto.randomBytes(32).toString('hex');
+    res.json({ message: 'Logged in', csrfToken: req.session.csrfToken });
   });
 }));
 
@@ -123,9 +125,23 @@ const requireAuth = wrap(async (req, res, next) => {
   next();
 });
 
-app.get('/auth/me', requireAuth, (req, res) => res.json(req.user));
+// CSRF protection: state-changing requests must send the session's token in a header
+const requireCsrf = (req, res, next) => {
+  const sent = Buffer.from(req.get('X-CSRF-Token') || '');
+  const expected = Buffer.from(req.session.csrfToken || '');
+  if (!expected.length || sent.length !== expected.length || !crypto.timingSafeEqual(sent, expected)) {
+    console.warn(new Date().toISOString(), 'CSRF_BLOCKED', req.ip);
+    return res.status(403).json({ error: 'Invalid CSRF token' });
+  }
+  next();
+};
 
-app.post('/auth/logout', requireAuth, (req, res, next) => {
+app.get('/auth/me', requireAuth, (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  res.json({ ...req.user, csrfToken: req.session.csrfToken });
+});
+
+app.post('/auth/logout', requireAuth, requireCsrf, (req, res, next) => {
   req.session.destroy((err) => {
     if (err) return next(err);
     res.clearCookie('sid', cookie);
