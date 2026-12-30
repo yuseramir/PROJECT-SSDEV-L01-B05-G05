@@ -1,4 +1,30 @@
-# Authentication Service
+# Secure Healthcare Management System
+
+**Course:** Secure Software Development
+
+**Project Title:** Secure Healthcare Management System
+
+**Team Members:**
+
+1. YUSRA AMIRAH BINTI MOHD ARIFIN
+2. SITI AISAH BINTI MOHD LUTFI
+3. TENGKU ARASH DANIEL BIN TENGKU MOHD ABAS
+4. SITI ZAHIRAH AMIRAH BINTI ZAHROLEZAM@MOHAMAD
+
+**Date Submitted:**
+
+**GitHub Repository Link:** https://github.com/yuseramir/PROJECT-SSDEV-L01-B05-G05.git
+
+**GitHub Username(s):**
+
+1. yuseramir
+2. Zahirah1766
+3. UltraZoner
+4. askmlutfi
+
+---
+
+## Authentication Service
 
 Part of the **Secure Healthcare Appointment and Patient Management System** (IKB21503 Secure Software Development).
 
